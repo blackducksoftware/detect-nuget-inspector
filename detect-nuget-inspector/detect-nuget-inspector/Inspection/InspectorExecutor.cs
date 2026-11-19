@@ -60,6 +60,10 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection
                     }
                 }
             }
+            catch (SolutionFilterException)
+            {
+                throw;
+            }
             catch (Exception e)
             {
                 Console.WriteLine("Error iterating inspection results.");

@@ -64,6 +64,11 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
             solution.Name = Options.SolutionName;
             solution.SourcePath = Options.TargetPath;
             solution.Type = "Solution";
+            if (Options.SolutionFilter != null && Options.SolutionFilter.SelectedProjectPaths.Count == 0)
+            {
+                Console.WriteLine($"Solution filter '{Options.SolutionFilter.FilterPath}' selects no projects; returning an empty result.");
+                return solution;
+            }
             try
             {
                 HashSet<PackageId> packagesProperty = new HashSet<PackageId>();
@@ -99,14 +104,18 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
                 }
                 
                 // GET PROJECTS FROM SLN FILE. 
-                List<ProjectFile> projectFiles = FindProjectFilesFromSolutionFile(Options.TargetPath);
+                List<ProjectFile> allProjects = Options.SolutionFilter?.Projects ?? FindProjectFilesFromSolutionFile(Options.TargetPath);
+                // Ancillary entries supply central versions to later projects, so retain their order.
+                List<ProjectFile> projectFiles = Options.SolutionFilter == null ? allProjects
+                    : allProjects.Where(project => SolutionFilter.IsNonProjectEntry(project) || Options.SolutionFilter.Includes(project.Path)).ToList();
                 Console.WriteLine("Parsed Solution File");
                 if (projectFiles.Count > 0)
                 {
                     string solutionDirectory = Path.GetDirectoryName(Options.TargetPath);
                     Console.WriteLine("Solution directory: {0}", solutionDirectory);
 
-                    var duplicateNames = projectFiles
+                    // Project identity depends on name collisions across the entire solution.
+                    var duplicateNames = allProjects
                         .GroupBy(project => project.Name)
                         .Where(group => group.Count() > 1)
                         .Select(group => group.Key);
@@ -175,7 +184,9 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
                             {
                                 ProjectName = projectName,
                                 ProjectUniqueId = projectId,
-                                TargetPath = projectPath
+                                TargetPath = projectPath,
+                                SolutionFilter = Options.SolutionFilter != null && !SolutionFilter.IsNonProjectEntry(project)
+                                    ? Options.SolutionFilter : null
                             }, NugetService, packagesProperty, checkVersionOverride);
 
                             InspectionResult projectResult = projectInspector.Inspect();

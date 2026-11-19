@@ -58,7 +58,18 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection
         public List<IInspector> CreateInspectors(InspectionOptions options, NugetSearchService nugetService)
         {
             var inspectors = new List<IInspector>();
-            if (Directory.Exists(options.TargetPath))
+            if (Path.GetExtension(options.TargetPath).Equals(".slnf", StringComparison.OrdinalIgnoreCase))
+            {
+                var filter = SolutionFilter.Load(options.TargetPath);
+                var solutionOp = new SolutionInspectionOptions(options)
+                {
+                    TargetPath = filter.SolutionPath,
+                    SolutionName = Path.GetFileNameWithoutExtension(filter.FilterPath),
+                    SolutionFilter = filter
+                };
+                inspectors.Add(new SolutionInspector(solutionOp, nugetService));
+            }
+            else if (Directory.Exists(options.TargetPath))
             {
                 Console.WriteLine("Searching for solution files to process...");
                 string[] solutionPaths = FindSolutionFilesTopLevel(options.TargetPath);

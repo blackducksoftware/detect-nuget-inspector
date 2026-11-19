@@ -15,6 +15,8 @@ using Blackduck.Detect.Nuget.Inspector.Inspection.Util;
 using Blackduck.Detect.Nuget.Inspector.Model;
 using Blackduck.Detect.Nuget.Inspector.DependencyResolution.PackagesConfig;
 using Blackduck.Detect.Nuget.Inspector.DependencyResolution.Project;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
 {
@@ -267,7 +269,13 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
                         var projectAssetsJsonResult = projectAssetsJsonResolver.Process();
                         projectNode.Packages.UnionWith(projectAssetsJsonResult.Packages);
                         projectNode.Dependencies.UnionWith(projectAssetsJsonResult.Dependencies);
+                        ProjectAssetsJsonResolved = true;
                     }
+                }
+
+                if (Options.SolutionFilter != null && !ProjectAssetsJsonResolved)
+                {
+                    WarnAboutUnresolvedProjectReferences(Options.SolutionFilter);
                 }
  
                 if (projectNode != null && projectNode.Dependencies != null && projectNode.Packages != null)
@@ -277,6 +285,31 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
                 Console.WriteLine("Finished processing project {0} which took {1} ms.", Options.ProjectName, stopWatch.ElapsedMilliseconds);
 
                 return projectNode;
+            }
+        }
+
+        private void WarnAboutUnresolvedProjectReferences(SolutionFilter filter)
+        {
+            // Project-file resolvers do not traverse ProjectReference; without restored assets,
+            // projects outside the filter may be absent even though a selected project references them.
+            try
+            {
+                var referencedProjects = XDocument.Load(Options.TargetPath).Descendants()
+                    .Where(element => element.Name.LocalName == "ProjectReference")
+                    .SelectMany(element => ((string?)element.Attribute("Include") ?? "")
+                        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    .Select(path => SolutionFilter.ResolvePath(Options.ProjectDirectory, path))
+                    .Where(path => !filter.Includes(path))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (referencedProjects.Count > 0)
+                {
+                    Console.WriteLine($"Warning: Selected project '{Options.TargetPath}' was inspected without restored project.assets.json; referenced project(s) outside filter '{filter.FilterPath}' may be missing from the result: [{string.Join(", ", referencedProjects)}]. Run dotnet restore \"{filter.FilterPath}\" before scanning, or add the referenced projects to the filter.");
+                }
+            }
+            catch (Exception ex) when (ex is XmlException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
+            {
+                Console.WriteLine($"Warning: Cannot check ProjectReference entries in selected project '{Options.TargetPath}' for filter '{filter.FilterPath}': {ex.Message} Check the project file and restore the filter before scanning.");
             }
         }
 

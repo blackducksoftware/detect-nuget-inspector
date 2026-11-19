@@ -25,5 +25,6 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
         }
 
         public string SolutionName { get; set; }
+        public Util.SolutionFilter? SolutionFilter { get; set; }
     }
 }

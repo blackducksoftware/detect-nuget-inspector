@@ -12,7 +12,7 @@ namespace Blackduck.Detect.Nuget.Inspector.Configuration
         public string AppSettingsFile = "";
 
         [AppConfigArg(AppConfigKeys.TargetPath)]
-        [CommandLineArg(CommandLineArgKeys.TargetPath, "The path to the solution or project file to find dependencies")]
+        [CommandLineArg(CommandLineArgKeys.TargetPath, "The path to the solution, solution filter (.slnf), or project file to find dependencies")]
         public string TargetPath = "";
 
         [AppConfigArg(AppConfigKeys.OutputDirectory)]
