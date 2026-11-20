@@ -304,7 +304,7 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
                     .ToList();
                 if (referencedProjects.Count > 0)
                 {
-                    Console.WriteLine($"Warning: Selected project '{Options.TargetPath}' was inspected without restored project.assets.json; referenced project(s) outside filter '{filter.FilterPath}' may be missing from the result: [{string.Join(", ", referencedProjects)}]. Run dotnet restore \"{filter.FilterPath}\" before scanning, or add the referenced projects to the filter.");
+                    Console.WriteLine($"Warning: Selected project '{Options.TargetPath}' was inspected without restored project.assets.json; referenced project(s) outside filter '{filter.FilterPath}' may be missing from the result: [{string.Join(", ", referencedProjects)}]. Run dotnet restore \"{filter.FilterPath}\" before scanning, or add the referenced projects to the filter (for projects using packages.config, only adding the projects to the filter helps).");
                 }
             }
             catch (Exception ex) when (ex is XmlException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)

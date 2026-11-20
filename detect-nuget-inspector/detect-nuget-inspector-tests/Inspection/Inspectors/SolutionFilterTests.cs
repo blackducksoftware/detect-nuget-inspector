@@ -100,6 +100,7 @@ namespace detect_nuget_inspector_tests.Inspection.Inspectors
             StringAssert.Contains(warning, fixture.PathOf("B/B.csproj"));
             StringAssert.Contains(warning, $"dotnet restore \"{filter}\"");
             StringAssert.Contains(warning, "add the referenced projects to the filter");
+            StringAssert.Contains(warning, "for projects using packages.config, only adding the projects to the filter helps");
             Assert.AreEqual(1, fixture.Result().Children.Count);
             Assert.IsFalse(fixture.Result().Children[0].Dependencies.Any(dependency => dependency.Name == "B"));
 
