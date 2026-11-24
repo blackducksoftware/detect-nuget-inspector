@@ -275,7 +275,7 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
 
                 if (Options.SolutionFilter != null && !ProjectAssetsJsonResolved)
                 {
-                    WarnAboutUnresolvedProjectReferences(Options.SolutionFilter, packagesConfigExists);
+                    WarnAboutUnresolvedProjectReferences(Options.SolutionFilter);
                 }
  
                 if (projectNode != null && projectNode.Dependencies != null && projectNode.Packages != null)
@@ -288,27 +288,24 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
             }
         }
 
-        private void WarnAboutUnresolvedProjectReferences(SolutionFilter filter, bool usesPackagesConfig)
+        private void WarnAboutUnresolvedProjectReferences(SolutionFilter filter)
         {
-            // Project-file resolvers do not traverse ProjectReference; without restored assets,
-            // projects outside the filter may be absent even though a selected project references them.
+            // Without restored assets the resolvers do not traverse ProjectReference.
+            // Read the project file only to report references outside the filter.
             string selectedProject = Path.GetFullPath(Options.TargetPath);
             try
             {
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var referencedProjects = XDocument.Load(Options.TargetPath).Descendants()
                     .Where(element => element.Name.LocalName == "ProjectReference")
                     .SelectMany(element => ((string?)element.Attribute("Include") ?? "")
                         .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     .Select(path => SolutionFilter.ResolvePath(Options.ProjectDirectory, path))
-                    .Where(path => !filter.Includes(path))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Where(path => !filter.Includes(path) && seen.Add(path))
                     .ToList();
                 if (referencedProjects.Count > 0)
                 {
-                    string advice = usesPackagesConfig
-                        ? "Add the referenced projects to the filter; dotnet restore does not create project.assets.json for packages.config projects."
-                        : $"Run dotnet restore \"{filter.FilterPath}\" before scanning, or add the referenced projects to the filter.";
-                    Console.WriteLine($"Warning: Selected project '{selectedProject}' was inspected without restored project.assets.json; referenced project(s) outside filter '{filter.FilterPath}' may be missing from the result: [{string.Join(", ", referencedProjects)}]. {advice}");
+                    Console.WriteLine($"Project '{selectedProject}' was inspected without restore output (obj/project.assets.json), so its referenced projects outside the solution filter could not be included: [{string.Join(", ", referencedProjects)}]. They can be included by restoring before scanning or by adding them to the solution filter.");
                 }
             }
             catch (Exception ex) when (ex is XmlException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)

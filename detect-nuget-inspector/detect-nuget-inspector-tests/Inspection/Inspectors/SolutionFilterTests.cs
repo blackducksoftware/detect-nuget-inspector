@@ -98,12 +98,10 @@ namespace detect_nuget_inspector_tests.Inspection.Inspectors
             string filter = fixture.Filter("TeamA.slnf", @"solutions\Full.sln", "../A/A.csproj");
             var run = fixture.Inspect(filter);
             Assert.AreEqual(0, run.ExitCode, run.Output);
-            string warning = run.Output.Split('\n').Single(line => line.StartsWith("Warning: Selected project"));
-            StringAssert.Contains(warning, $"Selected project '{Path.GetFullPath(fixture.PathOf("A/A.csproj"))}'");
-            StringAssert.Contains(warning, Path.GetFullPath(fixture.PathOf("B/B.csproj")));
-            Assert.IsTrue(warning.Contains("add the referenced projects to the filter", StringComparison.OrdinalIgnoreCase), warning);
-            Assert.AreEqual(!usesPackagesConfig, warning.Contains($"dotnet restore \"{filter}\""), warning);
-            Assert.AreEqual(usesPackagesConfig, warning.Contains("does not create project.assets.json for packages.config projects"), warning);
+            string warning = run.Output.Split('\n').Single(line => line.Contains("was inspected without restore output")).TrimEnd('\r');
+            string a = Path.GetFullPath(fixture.PathOf("A/A.csproj"));
+            string b = Path.GetFullPath(fixture.PathOf("B/B.csproj"));
+            Assert.AreEqual($"Project '{a}' was inspected without restore output (obj/project.assets.json), so its referenced projects outside the solution filter could not be included: [{b}]. They can be included by restoring before scanning or by adding them to the solution filter.", warning);
             Assert.AreEqual(1, fixture.Result().Children.Count);
             Assert.IsFalse(fixture.Result().Children[0].Dependencies.Any(dependency => dependency.Name == "B"));
 
@@ -111,7 +109,7 @@ namespace detect_nuget_inspector_tests.Inspection.Inspectors
             {
                 run = fixture.Inspect(target);
                 Assert.AreEqual(0, run.ExitCode, run.Output);
-                Assert.IsFalse(run.Output.Contains("Warning: Selected project"), run.Output);
+                Assert.IsFalse(run.Output.Contains("was inspected without restore output"), run.Output);
             }
         }
 
@@ -146,7 +144,7 @@ namespace detect_nuget_inspector_tests.Inspection.Inspectors
                 var b = a.Packages.Single(package => package.PackageId.Name == "B");
                 Assert.IsTrue(b.Dependencies.Any(dependency => dependency.Name == "FilterTest.Dependency"));
                 Assert.IsTrue(a.Packages.Any(package => package.PackageId.Name == "FilterTest.Dependency"));
-                Assert.IsFalse(run.Output.Contains("Warning: Selected project"), run.Output);
+                Assert.IsFalse(run.Output.Contains("was inspected without restore output"), run.Output);
                 if (usePropsMerge) StringAssert.Contains(run.Output, "Using assets json file configured in property file:");
             }
         }
