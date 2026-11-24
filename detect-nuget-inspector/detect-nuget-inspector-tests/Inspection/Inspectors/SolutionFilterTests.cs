@@ -83,28 +83,31 @@ namespace detect_nuget_inspector_tests.Inspection.Inspectors
             Assert.AreEqual("Central", fixture.Result().Children[0].PackagePropertyPackages.Single().Name);
         }
 
-        [TestMethod]
-        public void WarnsOnceForUnrestoredReferencesOutsideFilterOnly()
+        [DataTestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void WarnsOnceForUnrestoredReferencesOutsideFilterOnly(bool usesPackagesConfig)
         {
+            fixture.WriteSolution("solutions/Full.sln", "../");
             fixture.Write("A/A.csproj", """
                 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
                   <ItemGroup><ProjectReference Include="..\B\B.csproj" /><ProjectReference Include="../B/B.csproj" /></ItemGroup>
                 </Project>
                 """);
-            fixture.Write("A/packages.config", "<packages />");
-            string filter = fixture.Filter("TeamA.slnf", "Full.sln", "A/A.csproj");
+            if (usesPackagesConfig) fixture.Write("A/packages.config", "<packages />");
+            string filter = fixture.Filter("TeamA.slnf", @"solutions\Full.sln", "../A/A.csproj");
             var run = fixture.Inspect(filter);
             Assert.AreEqual(0, run.ExitCode, run.Output);
             string warning = run.Output.Split('\n').Single(line => line.StartsWith("Warning: Selected project"));
-            StringAssert.Contains(warning, fixture.PathOf("A/A.csproj"));
-            StringAssert.Contains(warning, fixture.PathOf("B/B.csproj"));
-            StringAssert.Contains(warning, $"dotnet restore \"{filter}\"");
-            StringAssert.Contains(warning, "add the referenced projects to the filter");
-            StringAssert.Contains(warning, "for projects using packages.config, only adding the projects to the filter helps");
+            StringAssert.Contains(warning, $"Selected project '{Path.GetFullPath(fixture.PathOf("A/A.csproj"))}'");
+            StringAssert.Contains(warning, Path.GetFullPath(fixture.PathOf("B/B.csproj")));
+            Assert.IsTrue(warning.Contains("add the referenced projects to the filter", StringComparison.OrdinalIgnoreCase), warning);
+            Assert.AreEqual(!usesPackagesConfig, warning.Contains($"dotnet restore \"{filter}\""), warning);
+            Assert.AreEqual(usesPackagesConfig, warning.Contains("does not create project.assets.json for packages.config projects"), warning);
             Assert.AreEqual(1, fixture.Result().Children.Count);
             Assert.IsFalse(fixture.Result().Children[0].Dependencies.Any(dependency => dependency.Name == "B"));
 
-            foreach (string target in new[] { fixture.Filter("TeamA.slnf", "Full.sln", "A/A.csproj", "B/B.csproj"), fixture.PathOf("Full.sln") })
+            foreach (string target in new[] { fixture.Filter("TeamA.slnf", @"solutions\Full.sln", "../A/A.csproj", "../B/B.csproj"), fixture.PathOf("solutions/Full.sln") })
             {
                 run = fixture.Inspect(target);
                 Assert.AreEqual(0, run.ExitCode, run.Output);

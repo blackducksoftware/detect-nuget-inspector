@@ -275,7 +275,7 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
 
                 if (Options.SolutionFilter != null && !ProjectAssetsJsonResolved)
                 {
-                    WarnAboutUnresolvedProjectReferences(Options.SolutionFilter);
+                    WarnAboutUnresolvedProjectReferences(Options.SolutionFilter, packagesConfigExists);
                 }
  
                 if (projectNode != null && projectNode.Dependencies != null && projectNode.Packages != null)
@@ -288,10 +288,11 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
             }
         }
 
-        private void WarnAboutUnresolvedProjectReferences(SolutionFilter filter)
+        private void WarnAboutUnresolvedProjectReferences(SolutionFilter filter, bool usesPackagesConfig)
         {
             // Project-file resolvers do not traverse ProjectReference; without restored assets,
             // projects outside the filter may be absent even though a selected project references them.
+            string selectedProject = Path.GetFullPath(Options.TargetPath);
             try
             {
                 var referencedProjects = XDocument.Load(Options.TargetPath).Descendants()
@@ -304,12 +305,15 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
                     .ToList();
                 if (referencedProjects.Count > 0)
                 {
-                    Console.WriteLine($"Warning: Selected project '{Options.TargetPath}' was inspected without restored project.assets.json; referenced project(s) outside filter '{filter.FilterPath}' may be missing from the result: [{string.Join(", ", referencedProjects)}]. Run dotnet restore \"{filter.FilterPath}\" before scanning, or add the referenced projects to the filter (for projects using packages.config, only adding the projects to the filter helps).");
+                    string advice = usesPackagesConfig
+                        ? "Add the referenced projects to the filter; dotnet restore does not create project.assets.json for packages.config projects."
+                        : $"Run dotnet restore \"{filter.FilterPath}\" before scanning, or add the referenced projects to the filter.";
+                    Console.WriteLine($"Warning: Selected project '{selectedProject}' was inspected without restored project.assets.json; referenced project(s) outside filter '{filter.FilterPath}' may be missing from the result: [{string.Join(", ", referencedProjects)}]. {advice}");
                 }
             }
             catch (Exception ex) when (ex is XmlException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
             {
-                Console.WriteLine($"Warning: Cannot check ProjectReference entries in selected project '{Options.TargetPath}' for filter '{filter.FilterPath}': {ex.Message} Check the project file and restore the filter before scanning.");
+                Console.WriteLine($"Warning: Cannot check ProjectReference entries in selected project '{selectedProject}' for filter '{filter.FilterPath}': {ex.Message} Check the project file and restore the filter before scanning.");
             }
         }
 
