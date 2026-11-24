@@ -101,7 +101,7 @@ namespace detect_nuget_inspector_tests.Inspection.Inspectors
             string warning = run.Output.Split('\n').Single(line => line.Contains("was inspected without restore output")).TrimEnd('\r');
             string a = Path.GetFullPath(fixture.PathOf("A/A.csproj"));
             string b = Path.GetFullPath(fixture.PathOf("B/B.csproj"));
-            Assert.AreEqual($"Project '{a}' was inspected without restore output (obj/project.assets.json), so its referenced projects outside the solution filter could not be included: [{b}]. They can be included by restoring before scanning or by adding them to the solution filter.", warning);
+            Assert.AreEqual($"Warning: Project '{a}' was inspected without restore output (obj/project.assets.json), so its referenced projects outside the solution filter could not be included: [{b}]. They can be included by restoring before scanning (where supported) or by adding them to the solution filter.", warning);
             Assert.AreEqual(1, fixture.Result().Children.Count);
             Assert.IsFalse(fixture.Result().Children[0].Dependencies.Any(dependency => dependency.Name == "B"));
 

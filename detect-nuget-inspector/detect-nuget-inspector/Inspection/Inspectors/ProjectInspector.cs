@@ -292,6 +292,7 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
         {
             // Without restored assets the resolvers do not traverse ProjectReference.
             // Read the project file only to report references outside the filter.
+            // Paths that still contain MSBuild properties are not expanded and are listed as unresolved.
             string selectedProject = Path.GetFullPath(Options.TargetPath);
             try
             {
@@ -300,12 +301,15 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
                     .Where(element => element.Name.LocalName == "ProjectReference")
                     .SelectMany(element => ((string?)element.Attribute("Include") ?? "")
                         .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                    .Select(path => SolutionFilter.ResolvePath(Options.ProjectDirectory, path))
-                    .Where(path => !filter.Includes(path) && seen.Add(path))
+                    .Select(include => (include, path: SolutionFilter.ResolvePath(Options.ProjectDirectory, include)))
+                    .Select(reference => reference.path.Contains("$(")
+                        ? $"{reference.include} (could not be resolved)"
+                        : filter.Includes(reference.path) ? null : reference.path)
+                    .Where(path => path != null && seen.Add(path))
                     .ToList();
                 if (referencedProjects.Count > 0)
                 {
-                    Console.WriteLine($"Project '{selectedProject}' was inspected without restore output (obj/project.assets.json), so its referenced projects outside the solution filter could not be included: [{string.Join(", ", referencedProjects)}]. They can be included by restoring before scanning or by adding them to the solution filter.");
+                    Console.WriteLine($"Warning: Project '{selectedProject}' was inspected without restore output (obj/project.assets.json), so its referenced projects outside the solution filter could not be included: [{string.Join(", ", referencedProjects)}]. They can be included by restoring before scanning (where supported) or by adding them to the solution filter.");
                 }
             }
             catch (Exception ex) when (ex is XmlException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
