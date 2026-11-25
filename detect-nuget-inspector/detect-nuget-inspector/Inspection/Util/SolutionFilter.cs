@@ -24,7 +24,11 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Util
             try
             {
                 filterPath = ResolvePath(Directory.GetCurrentDirectory(), filterPath);
-                using var document = JsonDocument.Parse(File.ReadAllText(filterPath));
+                using var document = JsonDocument.Parse(File.ReadAllText(filterPath), new JsonDocumentOptions
+                {
+                    AllowTrailingCommas = true,
+                    CommentHandling = JsonCommentHandling.Skip
+                });
                 if (document.RootElement.ValueKind != JsonValueKind.Object
                     || !document.RootElement.TryGetProperty("solution", out var solution) || solution.ValueKind != JsonValueKind.Object
                     || !solution.TryGetProperty("path", out var path) || path.ValueKind != JsonValueKind.String

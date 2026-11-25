@@ -62,6 +62,28 @@ namespace detect_nuget_inspector_tests.Inspection.Inspectors
         }
 
         [TestMethod]
+        public void AcceptsCommentsAndTrailingCommasLikeMsbuild()
+        {
+            fixture.WriteSolution();
+            string filter = fixture.Write("TeamA.slnf", """
+                {
+                  // Select only A.
+                  "solution": {
+                    "path": "Full.sln",
+                    "projects": [
+                      "A/A.csproj",
+                    ],
+                  },
+                }
+                """);
+
+            var run = fixture.Inspect(filter);
+
+            Assert.AreEqual(0, run.ExitCode, run.Output);
+            Assert.AreEqual("A", fixture.Result().Children.Single().Name);
+        }
+
+        [TestMethod]
         public void FilteringPreservesOrderMetadataAndIdsButIgnoresUnselectedArtifacts()
         {
             fixture.WriteSolution(ancillary: true, duplicateNames: true);
@@ -86,7 +108,7 @@ namespace detect_nuget_inspector_tests.Inspection.Inspectors
         [DataTestMethod]
         [DataRow(true)]
         [DataRow(false)]
-        public void WarnsOnceForUnrestoredReferencesOutsideFilterOnly(bool usesPackagesConfig)
+        public void WarnsForEachUnrestoredSelectedProject(bool usesPackagesConfig)
         {
             fixture.WriteSolution("solutions/Full.sln", "../");
             fixture.Write("A/A.csproj", """
@@ -100,17 +122,18 @@ namespace detect_nuget_inspector_tests.Inspection.Inspectors
             Assert.AreEqual(0, run.ExitCode, run.Output);
             string warning = run.Output.Split('\n').Single(line => line.Contains("was inspected without restore output")).TrimEnd('\r');
             string a = Path.GetFullPath(fixture.PathOf("A/A.csproj"));
-            string b = Path.GetFullPath(fixture.PathOf("B/B.csproj"));
-            Assert.AreEqual($"Warning: Project '{a}' was inspected without restore output (obj/project.assets.json), so its referenced projects outside the solution filter could not be included: [{b}]. They can be included by restoring before scanning (where supported) or by adding them to the solution filter.", warning);
+            Assert.AreEqual($"Warning: Project '{a}' was inspected without restore output (obj/project.assets.json), so referenced projects outside the solution filter and their dependencies may be missing. Restore before scanning (where supported) or add the referenced projects to the solution filter.", warning);
             Assert.AreEqual(1, fixture.Result().Children.Count);
             Assert.IsFalse(fixture.Result().Children[0].Dependencies.Any(dependency => dependency.Name == "B"));
 
-            foreach (string target in new[] { fixture.Filter("TeamA.slnf", @"solutions\Full.sln", "../A/A.csproj", "../B/B.csproj"), fixture.PathOf("solutions/Full.sln") })
-            {
-                run = fixture.Inspect(target);
-                Assert.AreEqual(0, run.ExitCode, run.Output);
-                Assert.IsFalse(run.Output.Contains("was inspected without restore output"), run.Output);
-            }
+            string allProjectsFilter = fixture.Filter("TeamA.slnf", @"solutions\Full.sln", "../A/A.csproj", "../B/B.csproj");
+            run = fixture.Inspect(allProjectsFilter);
+            Assert.AreEqual(0, run.ExitCode, run.Output);
+            Assert.AreEqual(2, run.Output.Split('\n').Count(line => line.Contains("was inspected without restore output")));
+
+            run = fixture.Inspect(fixture.PathOf("solutions/Full.sln"));
+            Assert.AreEqual(0, run.ExitCode, run.Output);
+            Assert.IsFalse(run.Output.Contains("was inspected without restore output"), run.Output);
         }
 
         [TestMethod]
@@ -147,6 +170,39 @@ namespace detect_nuget_inspector_tests.Inspection.Inspectors
                 Assert.IsFalse(run.Output.Contains("was inspected without restore output"), run.Output);
                 if (usePropsMerge) StringAssert.Contains(run.Output, "Using assets json file configured in property file:");
             }
+        }
+
+        [TestMethod]
+        public void LockFileResolvesProjectReferencesWithoutRestoreWarning()
+        {
+            fixture.CreateLocalPackage();
+            File.Delete(fixture.PathOf("A/project.json"));
+            File.Delete(fixture.PathOf("B/project.json"));
+            fixture.Write("A/A.csproj", """
+                <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+                <ItemGroup><ProjectReference Include="../B/B.csproj" /></ItemGroup></Project>
+                """);
+            fixture.Write("B/B.csproj", """
+                <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+                <ItemGroup><PackageReference Include="FilterTest.Dependency" Version="1.0.0" /></ItemGroup></Project>
+                """);
+            string filter = fixture.Filter("TeamA.slnf", "Full.sln", "A/A.csproj");
+            var restore = fixture.RunDotnet("restore", filter, "--source", fixture.PathOf("feed"),
+                "--packages", fixture.PathOf("packages"), "-p:NuGetAudit=false");
+            Assert.AreEqual(0, restore.ExitCode, restore.Output);
+
+            File.Copy(fixture.PathOf("A/obj/project.assets.json"), fixture.PathOf("A/project.lock.json"));
+            File.Delete(fixture.PathOf("A/obj/project.assets.json"));
+            File.Delete(fixture.PathOf("A/obj/A.csproj.nuget.g.props"));
+
+            var run = fixture.Inspect(filter);
+
+            Assert.AreEqual(0, run.ExitCode, run.Output);
+            StringAssert.Contains(run.Output, "Using json lock:");
+            Assert.IsFalse(run.Output.Contains("was inspected without restore output"), run.Output);
+            var a = fixture.Result().Children.Single();
+            Assert.IsTrue(a.Packages.Any(package => package.PackageId.Name == "B"), JsonConvert.SerializeObject(a));
+            Assert.IsTrue(a.Packages.Any(package => package.PackageId.Name == "FilterTest.Dependency"), JsonConvert.SerializeObject(a));
         }
     }
 }

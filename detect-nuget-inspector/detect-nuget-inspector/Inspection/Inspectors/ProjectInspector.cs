@@ -15,8 +15,6 @@ using Blackduck.Detect.Nuget.Inspector.Inspection.Util;
 using Blackduck.Detect.Nuget.Inspector.Model;
 using Blackduck.Detect.Nuget.Inspector.DependencyResolution.PackagesConfig;
 using Blackduck.Detect.Nuget.Inspector.DependencyResolution.Project;
-using System.Xml;
-using System.Xml.Linq;
 
 namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
 {
@@ -132,6 +130,7 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
         public Container GetContainer()
         {
             bool ProjectAssetsJsonResolved = false;
+            bool projectLockJsonResolved = false;
             if (IsExcluded())
             {
                 Console.WriteLine("Project {0} excluded from task", Options.ProjectName);
@@ -185,6 +184,7 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
                     var projectJsonLockResult = projectJsonLockResolver.Process();
                     projectNode.Packages = projectJsonLockResult.Packages;
                     projectNode.Dependencies = projectJsonLockResult.Dependencies;
+                    projectLockJsonResolved = true;
                 }
                 else if (projectAssetsJsonExists)
                 {
@@ -273,9 +273,9 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
                     }
                 }
 
-                if (Options.SolutionFilter != null && !ProjectAssetsJsonResolved)
+                if (Options.SolutionFilter != null && !ProjectAssetsJsonResolved && !projectLockJsonResolved)
                 {
-                    WarnAboutUnresolvedProjectReferences(Options.SolutionFilter);
+                    WarnAboutMissingRestoreOutput();
                 }
  
                 if (projectNode != null && projectNode.Dependencies != null && projectNode.Packages != null)
@@ -288,34 +288,10 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
             }
         }
 
-        private void WarnAboutUnresolvedProjectReferences(SolutionFilter filter)
+        private void WarnAboutMissingRestoreOutput()
         {
-            // Without restored assets the resolvers do not traverse ProjectReference.
-            // Read the project file only to report references outside the filter.
-            // Paths that still contain MSBuild properties are not expanded and are listed as unresolved.
             string selectedProject = Path.GetFullPath(Options.TargetPath);
-            try
-            {
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var referencedProjects = XDocument.Load(Options.TargetPath).Descendants()
-                    .Where(element => element.Name.LocalName == "ProjectReference")
-                    .SelectMany(element => ((string?)element.Attribute("Include") ?? "")
-                        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                    .Select(include => (include, path: SolutionFilter.ResolvePath(Options.ProjectDirectory, include)))
-                    .Select(reference => reference.path.Contains("$(")
-                        ? $"{reference.include} (could not be resolved)"
-                        : filter.Includes(reference.path) ? null : reference.path)
-                    .Where(path => path != null && seen.Add(path))
-                    .ToList();
-                if (referencedProjects.Count > 0)
-                {
-                    Console.WriteLine($"Warning: Project '{selectedProject}' was inspected without restore output (obj/project.assets.json), so its referenced projects outside the solution filter could not be included: [{string.Join(", ", referencedProjects)}]. They can be included by restoring before scanning (where supported) or by adding them to the solution filter.");
-                }
-            }
-            catch (Exception ex) when (ex is XmlException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
-            {
-                Console.WriteLine($"Warning: Cannot check ProjectReference entries in selected project '{selectedProject}' for filter '{filter.FilterPath}': {ex.Message} Check the project file and restore the filter before scanning.");
-            }
+            Console.WriteLine($"Warning: Project '{selectedProject}' was inspected without restore output (obj/project.assets.json), so referenced projects outside the solution filter and their dependencies may be missing. Restore before scanning (where supported) or add the referenced projects to the solution filter.");
         }
 
         public bool IsExcluded()
