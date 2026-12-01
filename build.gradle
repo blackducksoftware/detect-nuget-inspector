@@ -7,7 +7,7 @@ buildscript {
     }
 }
 
-ext.dotNetExec = project.hasProperty('dotNetExec') ? project.getProperty('dotNetExec') : 'dotnet8'
+ext.dotNetExec = project.hasProperty('dotNetExec') ? project.getProperty('dotNetExec') : 'dotnet10'
 
 group 'com.blackduck.integration'
 version = '2.6.4-SNAPSHOT'
