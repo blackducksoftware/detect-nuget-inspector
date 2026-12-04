@@ -29,6 +29,20 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Util
             }
         }
 
+        // Extensions of the AssemblyInfo source files ParseVersion can read: C#, VB, F# and C++/CLI.
+        private static readonly HashSet<string> SupportedSourceFileExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".cs",
+            ".vb",
+            ".fs",
+            ".cpp"
+        };
+
+        public static bool IsSupportedSourceFile(string path)
+        {
+            return SupportedSourceFileExtensions.Contains(Path.GetExtension(path));
+        }
+
         public static AssemblyVersionResult ParseVersion(string path)
         {
             try

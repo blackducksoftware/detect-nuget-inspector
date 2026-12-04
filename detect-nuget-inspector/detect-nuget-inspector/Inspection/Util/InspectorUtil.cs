@@ -13,7 +13,8 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Util
             {
                 List<AssemblyVersionResult> results = Directory.GetFiles(projectDirectory, "*AssemblyInfo.*", SearchOption.AllDirectories).ToList()
                     .Select(path => {
-                        if (!path.EndsWith(".obj"))
+                        // *AssemblyInfo.* also matches compiled files (e.g. Foo.AssemblyInfo.dll), which can't be parsed as text.
+                        if (AssemblyInfoVersionParser.IsSupportedSourceFile(path))
                         {
                             if (File.Exists(path))
                             {
