@@ -33,5 +33,6 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
         public string ProjectJsonLockPath { get; set; }
         public string ProjectAssetsJsonPath { get; set; }
         public string DirectoryPackagesPropsPath { get; set; }
+        public Util.SolutionFilter? SolutionFilter { get; set; }
     }
 }

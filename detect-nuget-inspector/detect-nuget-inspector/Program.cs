@@ -1,6 +1,7 @@
 ﻿using Microsoft.Build.Locator;
 using Blackduck.Detect.Nuget.Inspector.Configuration;
 using Blackduck.Detect.Nuget.Inspector.Inspection;
+using Blackduck.Detect.Nuget.Inspector.Inspection.Util;
 using System.Diagnostics;
 using System.Reflection;
 
@@ -41,11 +42,21 @@ class Program
         {
             ignoreFailure = options.Options.IgnoreFailure;
 
-            var execution = InspectorExecutor.ExecuteInspectors(options.Options);
-
-            if (execution.ExitCode != 0)
+            try
             {
-                exitCode = execution.ExitCode;
+                var execution = InspectorExecutor.ExecuteInspectors(options.Options);
+
+                if (execution.ExitCode != 0)
+                {
+                    exitCode = execution.ExitCode;
+                }
+            }
+            catch (SolutionFilterException ex)
+            {
+                Console.WriteLine("Error: " + ex.Message);
+                // An invalid explicit scan scope must fail even when inspection failures are ignored.
+                ignoreFailure = false;
+                exitCode = 1;
             }
         }
         else

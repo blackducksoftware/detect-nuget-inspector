@@ -130,6 +130,7 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
         public Container GetContainer()
         {
             bool ProjectAssetsJsonResolved = false;
+            bool projectLockJsonResolved = false;
             if (IsExcluded())
             {
                 Console.WriteLine("Project {0} excluded from task", Options.ProjectName);
@@ -183,6 +184,7 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
                     var projectJsonLockResult = projectJsonLockResolver.Process();
                     projectNode.Packages = projectJsonLockResult.Packages;
                     projectNode.Dependencies = projectJsonLockResult.Dependencies;
+                    projectLockJsonResolved = true;
                 }
                 else if (projectAssetsJsonExists)
                 {
@@ -267,7 +269,13 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
                         var projectAssetsJsonResult = projectAssetsJsonResolver.Process();
                         projectNode.Packages.UnionWith(projectAssetsJsonResult.Packages);
                         projectNode.Dependencies.UnionWith(projectAssetsJsonResult.Dependencies);
+                        ProjectAssetsJsonResolved = true;
                     }
+                }
+
+                if (Options.SolutionFilter != null && !ProjectAssetsJsonResolved && !projectLockJsonResolved)
+                {
+                    WarnAboutMissingRestoreOutput();
                 }
  
                 if (projectNode != null && projectNode.Dependencies != null && projectNode.Packages != null)
@@ -278,6 +286,12 @@ namespace Blackduck.Detect.Nuget.Inspector.Inspection.Inspectors
 
                 return projectNode;
             }
+        }
+
+        private void WarnAboutMissingRestoreOutput()
+        {
+            string selectedProject = Path.GetFullPath(Options.TargetPath);
+            Console.WriteLine($"Warning: Project '{selectedProject}' was inspected without restore output (obj/project.assets.json), so referenced projects outside the solution filter and their dependencies may be missing. Restore before scanning (where supported) or add the referenced projects to the solution filter.");
         }
 
         public bool IsExcluded()
